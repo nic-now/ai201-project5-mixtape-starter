@@ -67,3 +67,13 @@ During debugging I gave Claude suspicious functions and asked things like "what 
 **Root cause:** The `outerjoin` on `song_tags` multiplies rows. A song with 3 tags produces 3 joined rows, so SQLAlchemy returns that song 3 times. Songs with 0 or 1 tag aren't affected as much. The join isn't even needed for filtering — it was only there to pull in tags, but `Song.to_dict()` already loads tags via the `tags` relationship defined on the model.
 
 **Fix and side-effect check:** Added `.distinct()` to the query so each song is returned only once regardless of how many tags it has. Checked that `to_dict()` still returns the full tags list (it does, via the model relationship). Songs with 0 tags still appear correctly.
+
+### Issue #4: Got notified for playlist add but not for a rating
+
+**How I reproduced it:** Hit `POST /songs/<song_id>/rate` with a user who didn't share the song, score 5. Then hit `GET /users/<sharer_id>/notifications`. The rating was saved but no notification appeared.
+
+**How I found the root cause:** Went to `notification_service.py` since that's where both `rate_song()` and `add_to_playlist()` live. Read `add_to_playlist()` — it calls `create_notification()` at the end. Read `rate_song()` — it saves the rating and returns, no notification call anywhere.
+
+**Root cause:** `rate_song()` was never wired up to send a notification. The logic to do so just wasn't there — the function saves the `Rating` to the DB and stops. `add_to_playlist()` has the same structure but includes the notification call; `rate_song()` was missing it entirely.
+
+**Fix and side-effect check:** Added a `create_notification()` call after `db.session.commit()`, mirroring the pattern in `add_to_playlist()`. Added the same guard (`song.shared_by != user_id`) so you don't notify someone for rating their own song. Verified playlist notifications still work and are unaffected.
