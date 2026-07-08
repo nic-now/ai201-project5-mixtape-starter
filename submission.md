@@ -1,0 +1,49 @@
+# Mixtape — Project 5 Submission
+
+## AI Usage
+
+I used Claude for this project mainly for codebase orientation and understanding code I didn't write.
+
+For orientation I pasted service files and asked things like "what is this module doing?" and "trace how a song gets added to a playlist." That helped me build a mental model fast without reading every line cold.
+
+During debugging I gave Claude suspicious functions and asked things like "what edge cases could make this return the wrong value?" It was useful for explaining what python functions like `weekday()` actually return. But I always checked by reading the code myself before touching anything, sometimes Claude pointed at the right area but I had to confirm the exact line myself.
+
+---
+
+## Codebase Map
+
+**Main files:**
+- `app.py`: Flask app factory. Sets up the DB and registers the 4 route blueprints.
+- `models.py`: All SQLAlchemy models: User, Song, Tag, Playlist, ListeningEvent, Rating, Notification. Also has 3 association tables: `friendships`, `song_tags`, `playlist_entries` (which also stores position and who added the song).
+- `seed_data.py`: Populates the DB with 5 users, 25 songs, 3 playlists, listening events, and one sample notification.
+
+**Routes (routes/):** Four blueprint files (songs, playlists, users, feed). They don't do any real logic — just parse the request, call a service function, and return JSON.
+
+**Services (services/):** All the actual business logic lives here.
+- `streak_service.py`: Records listening events and updates the user's streak counter.
+- `feed_service.py`: "Friends listening now" feed and general activity feed.
+- `search_service.py`: Song search by title or artist.
+- `notification_service.py`: Creates notifications. Also owns `rate_song()` and `add_to_playlist()` because those are what trigger notifications.
+- `playlist_service.py`: Creates playlists and retrieves songs in playlist order.
+
+**Pattern:** Every route immediately delegates to a service. Routes handle parsing and formatting; services handle all the logic.
+
+**Data flow — user rates a song:**
+`POST /songs/<id>/rate` → `routes/songs.py` parses user_id and score → calls `notification_service.rate_song()` → saves a `Rating` to the DB.
+
+**Data flow — user adds song to a playlist:**
+`POST /playlists/<id>/songs` → `routes/playlists.py` → `notification_service.add_to_playlist()` → appends song to `playlist.songs`, commits → calls `create_notification()` for the song's original sharer.
+
+---
+
+## Root Cause Analysis
+
+### Issue #1: My listening streak keeps resetting
+
+**How I reproduced it:** Kenji's seed data has `listening_streak=12`. I hit `POST /songs/<song_id>/listen` with his user ID on a Sunday, then `GET /users/<user_id>/streak`. It returned 1 instead of 13.
+
+**How I found the root cause:** Went straight to `streak_service.py` → `update_listening_streak()` and read the `elif` branch for consecutive-day listening. Saw an extra condition: `and today.weekday() != 6`.
+
+**Root cause:** `datetime.weekday()` returns 6 for Sunday. So the condition `days_since_last == 1 and today.weekday() != 6` is always False on Sunday. The code falls into the `else` branch and resets the streak to 1, even though the user listened on consecutive days.
+
+**Fix and side-effect check:** Removed `and today.weekday() != 6`. Now the streak increments whenever `days_since_last == 1`, any day of the week. The other two branches (`== 0` for already-listened-today, `else` for a real skip) are unchanged.
