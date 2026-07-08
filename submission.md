@@ -77,3 +77,13 @@ During debugging I gave Claude suspicious functions and asked things like "what 
 **Root cause:** `rate_song()` was never wired up to send a notification. The logic to do so just wasn't there — the function saves the `Rating` to the DB and stops. `add_to_playlist()` has the same structure but includes the notification call; `rate_song()` was missing it entirely.
 
 **Fix and side-effect check:** Added a `create_notification()` call after `db.session.commit()`, mirroring the pattern in `add_to_playlist()`. Added the same guard (`song.shared_by != user_id`) so you don't notify someone for rating their own song. Verified playlist notifications still work and are unaffected.
+
+### Issue #5: The last song in a playlist never shows up
+
+**How I reproduced it:** Hit `GET /playlists/<playlist_id>/songs` on the seeded "Friday Energy" playlist which has 7 songs. Only 6 came back. Added a new song, re-fetched — still 6, but now the previously missing song appeared and the new one was gone.
+
+**How I found the root cause:** Went to `playlist_service.py` → `get_playlist_songs()`. The query looked fine. Then I saw the return line: `return [song.to_dict() for song in songs[:-1]]`.
+
+**Root cause:** `songs[:-1]` is Python slice notation that returns everything except the last element. So no matter how many songs are in the playlist, the last one is always dropped. Adding a new song "frees" the previous last song because it's no longer last — but the new one takes its place as the one that gets cut.
+
+**Fix and side-effect check:** Changed `songs[:-1]` to `songs`. All songs in the playlist are now returned. Verified the ordering (by position) still works correctly and that adding songs still works as expected.
