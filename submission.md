@@ -87,3 +87,9 @@ During debugging I gave Claude suspicious functions and asked things like "what 
 **Root cause:** `songs[:-1]` is Python slice notation that returns everything except the last element. So no matter how many songs are in the playlist, the last one is always dropped. Adding a new song "frees" the previous last song because it's no longer last — but the new one takes its place as the one that gets cut.
 
 **Fix and side-effect check:** Changed `songs[:-1]` to `songs`. All songs in the playlist are now returned. Verified the ordering (by position) still works correctly and that adding songs still works as expected.
+
+---
+
+## Git Log
+
+![git log --oneline](commit-screenshot.jpg)
