@@ -57,3 +57,13 @@ During debugging I gave Claude suspicious functions and asked things like "what 
 **Root cause:** The cutoff was a rolling 24-hour window, not "today." If a friend listened at 11pm and you check at 9am the next morning, that's only 10 hours ago — well within 24 hours — so they still appear. The feature is supposed to show who listened *today*, not *in the last 24 hours*.
 
 **Fix and side-effect check:** Changed the cutoff to midnight of the current day: `now.replace(hour=0, minute=0, second=0, microsecond=0)`. Now only events from today (UTC) are included. The rest of the function (deduplication, ordering) is unchanged.
+
+### Issue #3: The same song keeps showing up twice in search
+
+**How I reproduced it:** Hit `GET /songs/search?q=Anthem`. "Crown Heights Anthem" came back 3 times in the results. Songs with no tags or one tag came back once.
+
+**How I found the root cause:** Went to `search_service.py` → `search_songs()`. Saw the query does an `outerjoin` on the `song_tags` table. That's the join that connects songs to their tags — and it creates one row per tag per song.
+
+**Root cause:** The `outerjoin` on `song_tags` multiplies rows. A song with 3 tags produces 3 joined rows, so SQLAlchemy returns that song 3 times. Songs with 0 or 1 tag aren't affected as much. The join isn't even needed for filtering — it was only there to pull in tags, but `Song.to_dict()` already loads tags via the `tags` relationship defined on the model.
+
+**Fix and side-effect check:** Added `.distinct()` to the query so each song is returned only once regardless of how many tags it has. Checked that `to_dict()` still returns the full tags list (it does, via the model relationship). Songs with 0 tags still appear correctly.
