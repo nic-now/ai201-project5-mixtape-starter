@@ -4,7 +4,7 @@
 
 I used Claude for this project mainly for codebase orientation and understanding code I didn't write.
 
-For orientation I pasted service files and asked things like "what is this module doing?" and "trace how a song gets added to a playlist." That helped me build a mental model fast without reading every line cold.
+For orientation I pasted service files and asked things like "what is this module doinggit?" and "trace how a song gets added to a playlist." That helped me build a mental model fast without reading every line cold.
 
 During debugging I gave Claude suspicious functions and asked things like "what edge cases could make this return the wrong value?" It was useful for explaining what python functions like `weekday()` actually return. But I always checked by reading the code myself before touching anything, sometimes Claude pointed at the right area but I had to confirm the exact line myself.
 
