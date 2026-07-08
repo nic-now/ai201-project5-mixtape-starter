@@ -47,3 +47,13 @@ During debugging I gave Claude suspicious functions and asked things like "what 
 **Root cause:** `datetime.weekday()` returns 6 for Sunday. So the condition `days_since_last == 1 and today.weekday() != 6` is always False on Sunday. The code falls into the `else` branch and resets the streak to 1, even though the user listened on consecutive days.
 
 **Fix and side-effect check:** Removed `and today.weekday() != 6`. Now the streak increments whenever `days_since_last == 1`, any day of the week. The other two branches (`== 0` for already-listened-today, `else` for a real skip) are unchanged.
+
+### Issue #2: Friends Listening Now shows people from yesterday
+
+**How I reproduced it:** The seed data creates listening events from the night before (2+ hours ago). Hit `GET /feed/<nova_id>/listening-now` in the morning and darius showed up even though his last listen was from the previous evening.
+
+**How I found the root cause:** Went to `feed_service.py` → `get_friends_listening_now()`. Saw `cutoff = datetime.now(timezone.utc) - RECENT_THRESHOLD` and scrolled up to find `RECENT_THRESHOLD = timedelta(hours=24)`.
+
+**Root cause:** The cutoff was a rolling 24-hour window, not "today." If a friend listened at 11pm and you check at 9am the next morning, that's only 10 hours ago — well within 24 hours — so they still appear. The feature is supposed to show who listened *today*, not *in the last 24 hours*.
+
+**Fix and side-effect check:** Changed the cutoff to midnight of the current day: `now.replace(hour=0, minute=0, second=0, microsecond=0)`. Now only events from today (UTC) are included. The rest of the function (deduplication, ordering) is unchanged.
